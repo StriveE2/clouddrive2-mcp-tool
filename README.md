@@ -69,7 +69,7 @@ transfer:
   download_dir: "D:/CD2-Downloads"  # 本地授权目录（下载落盘 + 上传源文件白名单）
 ```
 
-**账号密码不要写进 YAML**，填在下一步的 MCP 配置里（见第 3 节）。YAML 里只保留 `host` 和 `download_dir` 即可。
+**凭据不要写进 YAML**，统一放到项目根目录的 `.env`（见第 3 节）。YAML 里只保留 `host` 和 `download_dir` 即可。
 
 > 认证用的是 **CloudDrive2 账号（cloudfs 账号）**，由 SDK 的 `authenticate()` 换 JWT Bearer。
 > 它**不是 WebDAV 账号**，也不是 115/阿里云盘等网盘账号；CD2 关闭登录校验时留空即可跳过认证。
@@ -77,76 +77,77 @@ transfer:
 
 ### 3. 接入 AI 客户端
 
-在 MCP 客户端（CodeBuddy / Cursor 等）里粘一段 JSON，改 4 个地方就行。凭据（账号密码）直接写在 `env` 里。
+在 MCP 客户端（CodeBuddy / Cursor 等）里粘一段 JSON，改 3 个路径就行。账号、密码、令牌统一写在项目根目录的 `.env` 里，MCP 配置只引用它。
 
-#### 3.1 完整配置（复制这段，改 4 处）
+#### 3.1 完整配置（复制这段，改 3 处）
 
 ```json
 {
   "mcpServers": {
     "clouddrive2": {
       "type": "stdio",
-      "command": "D:\\你的安装目录\\.venv\\Scripts\\python.exe",
+      "command": "D:\\path\\to\\clouddrive2-mcp-tool\\.venv\\Scripts\\python.exe",
       "args": ["-m", "cd2_assistant.main"],
       "env": {
-        "CD2_CONFIG": "D:\\你的安装目录\\config\\config.yaml",
-        "CD2_USERNAME": "你的 CloudDrive2 账号",
-        "CD2_PASSWORD": "你的密码"
+        "CD2_CONFIG": "D:\\path\\to\\clouddrive2-mcp-tool\\config\\config.yaml",
+        "CD2_DOTENV": "D:\\path\\to\\clouddrive2-mcp-tool\\.env",
+        "PYTHONIOENCODING": "utf-8"
       }
     }
   }
 }
 ```
 
-#### 3.2 要改的 4 个地方
+#### 3.2 要改的 3 个地方
 
 | # | 位置 | 改成什么 |
 |---|---|---|
 | 1 | `command` | 项目里 `.venv\Scripts\python.exe` 的**绝对路径**（在资源管理器地址栏复制） |
 | 2 | `env.CD2_CONFIG` | 项目里 `config\config.yaml` 的**绝对路径** |
-| 3 | `env.CD2_USERNAME` | 你的 CloudDrive2 账号（cloudfs 账号，不是网盘账号） |
-| 4 | `env.CD2_PASSWORD` | 你的 CloudDrive2 密码 |
+| 3 | `env.CD2_DOTENV` | 项目根目录 `.env` 的**绝对路径** |
 
-> 其余都不用动：`args`、`type` 原样保留；`"clouddrive2"` 是服务名，随便起，别和已有服务重名即可。
+> 其余都不用动：`args`、`type`、`PYTHONIOENCODING` 原样保留；`"clouddrive2"` 是服务名，随便起，别和已有服务重名即可。
 
-#### 3.3 粘贴到哪
+#### 3.3 `.env` 里写什么
+
+凭据写在项目根目录 `.env` 里（已被 `.gitignore` 忽略，不会进 Git）。用令牌：
+
+```ini
+CD2_API_TOKEN=你的令牌
+```
+
+用账号密码：
+
+```ini
+CD2_USERNAME=你的 CloudDrive2 账号
+CD2_PASSWORD=你的密码
+```
+
+两者都写时**令牌优先**。CloudDrive2 不在本机时再加一行 `CD2_HOST=192.168.1.100:19798`。
+
+#### 3.4 粘贴到哪
 
 - **CodeBuddy**：设置 → MCP → 添加服务器（或编辑 JSON），把上面那段合并进 `mcpServers`。
 - **Cursor**：打开 `~/.cursor/mcp.json`（或设置里的 MCP 面板），同样放进 `mcpServers`。
 
 保存后**重启客户端**（或重载 MCP 服务）。
 
-#### 3.4 验证是否成功
+#### 3.5 验证是否成功
 
-重启后对话里应能看到 14 个 `cd2_*` 工具（列目录、搜索、上传、下载等）。想单独确认账号密码有没有配对，跑一次：
+重启后对话里应能看到 14 个 `cd2_*` 工具（列目录、搜索、上传、下载等）。想单独确认凭据有没有读到，跑一次：
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\check_connection.py
 ```
 
-输出里的 `认证方式` 显示 `password` 就对了（`token` 表示用了令牌，`none` 表示没配凭据）。
-
-#### 3.5 可选：用 API 令牌代替账号密码
-
-在 CloudDrive2 客户端里创建 API 令牌后，把 `env` 换成这两项（其余字段不变）：
-
-```json
-{
-  "CD2_CONFIG": "D:\\你的安装目录\\config\\config.yaml",
-  "CD2_API_TOKEN": "你的令牌"
-}
-```
-
-令牌优先于账号密码，可限定目录权限、可随时吊销（实验特性；报 `CD2_AUTH_ERROR` 就改回账号密码）。
-
-> CloudDrive2 不在本机时，在 `env` 里加一行 `"CD2_HOST": "192.168.1.100:19798"`。
+输出里的 `认证方式` 显示 `token`（用令牌）或 `password`（用账号密码）就对了；显示 `none` 说明没读到凭据，检查 `CD2_DOTENV` 是否指向了正确的 `.env`。
 
 #### 3.6 新手常见的 4 个坑
 
 1. **命令写成一整行**：`"command": "python -m cd2_assistant.main"` 会报"找不到文件"，必须拆成 `command` + `args` 两个字段。
 2. **路径只写单反斜杠**：`D:\path` 在 JSON 里是非法转义，要写 `D:\\path`（或正斜杠 `D:/path`）。
-3. **用相对路径**：`command` 和 `CD2_CONFIG` 都要写**绝对路径**，客户端不会把项目目录当工作目录。
-4. **在 `env` 里引用变量**：`%CD2_PASSWORD%`、`${CD2_PASSWORD}` 不会展开，会原样当密码，直接写真实值。
+3. **用相对路径**：`command`、`CD2_CONFIG`、`CD2_DOTENV` 都要写**绝对路径**，客户端不会把项目目录当工作目录。
+4. **`.env` 没配对**：`CD2_DOTENV` 必须指向真实存在的 `.env`，里面至少要有 `CD2_API_TOKEN`，或 `CD2_USERNAME` + `CD2_PASSWORD`。
 
 ### 手动运行（排障用）
 
