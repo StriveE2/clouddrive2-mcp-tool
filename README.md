@@ -69,22 +69,7 @@ transfer:
   download_dir: "D:/CD2-Downloads"  # 本地授权目录（下载落盘 + 上传源文件白名单）
 ```
 
-**账号密码不要写进 YAML**，用 `.env` 或环境变量注入（优先级：进程环境变量 > `.env` > YAML）：
-
-```ini
-# 项目根目录或 config/ 下的 .env（已被 .gitignore 忽略）
-CD2_USERNAME=你的 CloudDrive2 账号
-CD2_PASSWORD=你的 CloudDrive2 密码
-# CD2_API_TOKEN=你的令牌        # 可选，实验特性，填了优先于账号密码
-```
-
-```powershell
-# 或者用系统环境变量（设完需重开终端）
-setx CD2_USERNAME "你的账号"
-setx CD2_PASSWORD "你的密码"
-# 用 API 令牌时只设这一条（优先于账号密码）
-setx CD2_API_TOKEN "你的令牌"
-```
+**账号密码不要写进 YAML**，填在下一步的 MCP 配置里（见第 3 节）。YAML 里只保留 `host` 和 `download_dir` 即可。
 
 > 认证用的是 **CloudDrive2 账号（cloudfs 账号）**，由 SDK 的 `authenticate()` 换 JWT Bearer。
 > 它**不是 WebDAV 账号**，也不是 115/阿里云盘等网盘账号；CD2 关闭登录校验时留空即可跳过认证。
@@ -92,26 +77,19 @@ setx CD2_API_TOKEN "你的令牌"
 
 ### 3. 接入 AI 客户端
 
-把下面这段加到客户端的 MCP 配置里（**路径改成你自己的绝对路径**）。两种认证方式任选其一：**命令部分完全一样，只有 `env` 不同**。
+在 MCP 客户端（CodeBuddy / Cursor 等）里粘一段 JSON，改 4 个地方就行。凭据（账号密码）直接写在 `env` 里。
 
-> **命令必须拆成 `command` + `args` 数组。** MCP 客户端不经过 shell，不会把 `python -m cd2_assistant.main --config ...` 这样一整串当成命令，也不展开 `%变量%`；写成一行会报"找不到文件"。
-> Windows 路径在 JSON 里必须用双反斜杠 `\\`（或用正斜杠 `/`），`D:\path` 这种单反斜杠会让 JSON 解析失败。
-
-#### 方式 A：账号密码（CloudDrive2 账号 / cloudfs 账号）
+#### 3.1 完整配置（复制这段，改 4 处）
 
 ```json
 {
   "mcpServers": {
     "clouddrive2": {
       "type": "stdio",
-      "command": "D:\\path\\to\\clouddrive2-mcp-tool\\.venv\\Scripts\\python.exe",
-      "args": [
-        "-m",
-        "cd2_assistant.main",
-        "--config",
-        "D:\\path\\to\\clouddrive2-mcp-tool\\config\\config.yaml"
-      ],
+      "command": "D:\\你的安装目录\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "cd2_assistant.main"],
       "env": {
+        "CD2_CONFIG": "D:\\你的安装目录\\config\\config.yaml",
         "CD2_USERNAME": "你的 CloudDrive2 账号",
         "CD2_PASSWORD": "你的密码"
       }
@@ -120,73 +98,55 @@ setx CD2_API_TOKEN "你的令牌"
 }
 ```
 
-#### 方式 B：API 令牌（key）
+#### 3.2 要改的 4 个地方
 
-先在 CloudDrive2 客户端里创建 API 令牌（可限定 `rootDir` 与权限、可随时吊销），然后：
+| # | 位置 | 改成什么 |
+|---|---|---|
+| 1 | `command` | 项目里 `.venv\Scripts\python.exe` 的**绝对路径**（在资源管理器地址栏复制） |
+| 2 | `env.CD2_CONFIG` | 项目里 `config\config.yaml` 的**绝对路径** |
+| 3 | `env.CD2_USERNAME` | 你的 CloudDrive2 账号（cloudfs 账号，不是网盘账号） |
+| 4 | `env.CD2_PASSWORD` | 你的 CloudDrive2 密码 |
 
-```json
-{
-  "mcpServers": {
-    "clouddrive2": {
-      "type": "stdio",
-      "command": "D:\\path\\to\\clouddrive2-mcp-tool\\.venv\\Scripts\\python.exe",
-      "args": [
-        "-m",
-        "cd2_assistant.main",
-        "--config",
-        "D:\\path\\to\\clouddrive2-mcp-tool\\config\\config.yaml"
-      ],
-      "env": {
-        "CD2_API_TOKEN": "你的 CD2 API 令牌",
-        "CD2_HOST": "127.0.0.1:19798"
-      }
-    }
-  }
-}
-```
+> 其余都不用动：`args`、`type` 原样保留；`"clouddrive2"` 是服务名，随便起，别和已有服务重名即可。
 
-方式 B 的四个注意点：
+#### 3.3 粘贴到哪
 
-| 项 | 说明 |
-|---|---|
-| 优先级 | `CD2_API_TOKEN` 高于账号密码；两者同时配置时用令牌，账号密码不会生效 |
-| `rootDir` 授权 | 令牌的 `rootDir` 必须覆盖你要操作的路径，只授权 `/115` 就访问不了 `/`，会报 `PERMISSION_DENIED` |
-| `CD2_HOST` | CD2 不在本机时（例如内网另一台机器）**必须显式指定**，否则回落到 `127.0.0.1:19798` 连不上 |
-| 稳定性 | 令牌模式属实验特性（复用 SDK 的 Bearer 机制，未逐版本验证）；报 `CD2_AUTH_ERROR` 时改回方式 A |
+- **CodeBuddy**：设置 → MCP → 添加服务器（或编辑 JSON），把上面那段合并进 `mcpServers`。
+- **Cursor**：打开 `~/.cursor/mcp.json`（或设置里的 MCP 面板），同样放进 `mcpServers`。
 
-#### 凭据不写进客户端配置：改用 `.env`
+保存后**重启客户端**（或重载 MCP 服务）。
 
-MCP 配置里的 `env` 是明文，可能随客户端配置被同步/备份。若不希望凭据出现在那里，把 `env` 换成一行，凭据写进项目根目录的 `.env`（已被 `.gitignore` 忽略）：
+#### 3.4 验证是否成功
 
-```json
-"env": { "CD2_DOTENV": "D:\\path\\to\\clouddrive2-mcp-tool\\.env" }
-```
-
-```ini
-# .env
-CD2_API_TOKEN=你的令牌
-# 或方式 A：CD2_USERNAME=账号 / CD2_PASSWORD=密码
-# 连的不是本机 CD2 时再加：CD2_HOST=192.168.1.100:19798
-```
-
-优先级为 **进程环境变量 > `.env` > `config.yaml`**，空值会被忽略（不会覆盖已有配置）。
-
-#### 命令的简化写法（两种方式通用）
-
-`cd2-mcp-tool` 已注册为 console 脚本，可以省掉 `-m`：
-
-```json
-"command": "D:\\path\\to\\clouddrive2-mcp-tool\\.venv\\Scripts\\cd2-mcp-tool.exe",
-"args": ["--config", "D:\\path\\to\\clouddrive2-mcp-tool\\config\\config.yaml"]
-```
-
-重启客户端，工具列表里应出现 14 个 `cd2_*` 工具；在 MCP 面板点 **Try to Run** 可快速自检。不确定凭据有没有配对时，先跑一次只读自检：
+重启后对话里应能看到 14 个 `cd2_*` 工具（列目录、搜索、上传、下载等）。想单独确认账号密码有没有配对，跑一次：
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\check_connection.py
 ```
 
-输出里的 `认证方式` 会显示 `password`（方式 A）、`token`（方式 B）或 `none`（未配置凭据）。
+输出里的 `认证方式` 显示 `password` 就对了（`token` 表示用了令牌，`none` 表示没配凭据）。
+
+#### 3.5 可选：用 API 令牌代替账号密码
+
+在 CloudDrive2 客户端里创建 API 令牌后，把 `env` 换成这两项（其余字段不变）：
+
+```json
+{
+  "CD2_CONFIG": "D:\\你的安装目录\\config\\config.yaml",
+  "CD2_API_TOKEN": "你的令牌"
+}
+```
+
+令牌优先于账号密码，可限定目录权限、可随时吊销（实验特性；报 `CD2_AUTH_ERROR` 就改回账号密码）。
+
+> CloudDrive2 不在本机时，在 `env` 里加一行 `"CD2_HOST": "192.168.1.100:19798"`。
+
+#### 3.6 新手常见的 4 个坑
+
+1. **命令写成一整行**：`"command": "python -m cd2_assistant.main"` 会报"找不到文件"，必须拆成 `command` + `args` 两个字段。
+2. **路径只写单反斜杠**：`D:\path` 在 JSON 里是非法转义，要写 `D:\\path`（或正斜杠 `D:/path`）。
+3. **用相对路径**：`command` 和 `CD2_CONFIG` 都要写**绝对路径**，客户端不会把项目目录当工作目录。
+4. **在 `env` 里引用变量**：`%CD2_PASSWORD%`、`${CD2_PASSWORD}` 不会展开，会原样当密码，直接写真实值。
 
 ### 手动运行（排障用）
 
