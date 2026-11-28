@@ -1,0 +1,76 @@
+# ============================================================
+# CloudDrive2 MCP Tool 配置文件示例
+#
+# 使用方法：
+#   1. 复制本文件为 config/config.yaml
+#   2. 填写 clouddrive2.host
+#   3. 凭据请用环境变量或 .env 注入（见下），不要写在这个文件里
+#
+# 凭据注入方式（三选一，优先级从高到低）：
+#   A. MCP 客户端的 env 块（推荐，随客户端配置走）
+#        "env": { "CD2_USERNAME": "你的账号", "CD2_PASSWORD": "你的密码" }
+#   B. 项目目录下的 .env 文件（已在 .gitignore 中，不会被提交）
+#        CD2_USERNAME=你的账号
+#        CD2_PASSWORD=你的密码
+#   C. 系统环境变量：setx CD2_PASSWORD "你的密码"（设置后需重开终端）
+# ============================================================
+
+clouddrive2:
+  # CloudDrive2 服务地址，格式 host:port（不要带 http://）
+  # Windows 版 CloudDrive2 默认监听 127.0.0.1:19798
+  host: "127.0.0.1:19798"
+
+  # ---- 认证方式说明 ----
+  # 本项目调用的是 CloudDrive2 自己的 gRPC 接口，认证用的是
+  #   「CloudDrive2 账号（cloudfs 账号）用户名 + 密码」，
+  # 由 clouddrive2-client 内部换成 JWT Bearer 令牌；
+  # 这不是 WebDAV 账号密码，也不使用 API 令牌（除非显式配置 api_token）。
+  #
+  # 如果你的 CloudDrive2 关闭了登录校验，把 username / password 都留空即可（跳过认证）。
+
+  # CloudDrive2 账号（建议用环境变量 CD2_USERNAME 注入）
+  username: ""
+
+  # CloudDrive2 密码（建议用环境变量 CD2_PASSWORD 注入）
+  password: ""
+
+  # CloudDrive2 API 令牌（可选，实验特性；建议用环境变量 CD2_API_TOKEN 注入）
+  # 填了它就优先于上面的账号密码。要求：该令牌在 CD2 中拥有覆盖目标路径的权限。
+  # 注意：clouddrive2-client 未提供 API 令牌认证入口，本项目复用其 Bearer 机制，
+  #       尚未在真实环境逐版本验证；若报认证失败，请改用账号密码方式。
+  api_token: ""
+
+  # HTTP 下载超时基准（秒）。gRPC 调用超时由 SDK/通道控制，此处不生效
+  timeout_seconds: 15
+
+server:
+  # 显示在 MCP 客户端中的服务名
+  name: "CloudDrive2 MCP Tool"
+
+  # 传输方式，本项目只支持 stdio（不要改成 http）
+  transport: "stdio"
+
+transfer:
+  # 本地授权目录：下载只能落在这里，上传源文件也必须在这里
+  download_dir: "D:/CD2-Downloads"
+
+  # 目标文件已存在时是否覆盖（false 时直接报错，避免误覆盖）
+  overwrite: false
+
+  # 上传分块大小（字节）。默认 1 MiB；建议 1 MiB ~ 4 MiB
+  chunk_size: 1048576
+
+  # 单次列目录 / 搜索返回的最大条目数（防止撑爆模型上下文），上限 1000
+  max_list_entries: 200
+
+logging:
+  # DEBUG / INFO / WARNING / ERROR
+  level: "INFO"
+
+  # 日志文件路径（相对路径基于启动目录）
+  # 日志只写 stderr 与文件，绝不写 stdout（stdout 专供 MCP 协议）
+  file: "logs/app.log"
+
+  # 单文件最大字节数与保留份数
+  max_bytes: 5242880
+  backup_count: 3

@@ -1,0 +1,22 @@
+许可证待定 / LICENSE: TO BE DETERMINED
+
+本项目（CloudDrive2 MCP Tool）尚未确定最终开源许可证，因此本文件暂不授予任何
+明确的复制、修改、分发许可。
+
+背景与待确认事项见 docs/LICENSE_DECISION.md，主要包括：
+
+1. Community 版拟采用 AGPL-3.0-or-later，但需在确定闭源 Pro 版的代码边界、
+   分发方式（是否随 Community 版一同分发、是否通过网络提供服务）以及依赖关系
+   之后，才能完成 AGPL 义务的兼容性审查。
+2. 不得以"进程拆分/独立部署"等说法推定可以规避 AGPL 义务，最终结论需法务确认。
+3. 依赖项全部为宽松许可证（MIT / Apache-2.0 / BSD-3-Clause），不会阻碍
+   AGPL 或闭源分发的选择：
+   - clouddrive2-client 0.3.0 — MIT
+   - fastmcp — Apache-2.0
+   - grpcio — Apache-2.0
+   - protobuf — BSD-3-Clause
+   - pydantic — MIT
+   - PyYAML — MIT
+   - requests — Apache-2.0
+
+在许可证定稿之前，请勿将本项目用于再分发。

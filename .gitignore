@@ -1,0 +1,53 @@
+# ===== 敏感配置：绝对不要提交 =====
+config/config.yaml
+config/config.local.yaml
+.env
+.env.*
+!.env.example
+
+# ===== 运行时产物 =====
+logs/
+*.log
+*.part
+*.tmp
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# ===== 测试与工具 =====
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.mypy_cache/
+.ruff_cache/
+
+# ===== 本地第三方源码副本（依赖以 pyproject.toml 声明为准） =====
+fastmcp-main/
+clouddrive2-client-master/
+
+# ===== 脚本产物：分析报告 / 计划 CSV / 运行日志 =====
+reports/
+
+# ===== AI 协作工具本地状态（计划草稿等，不入库） =====
+.codebuddy/
+
+# ===== 编辑器 / 系统 =====
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

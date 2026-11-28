@@ -1,0 +1,38 @@
+# ============================================================
+# CloudDrive2 MCP Tool - 依赖清单
+#
+# 推荐安装方式：
+#   scripts\install.bat
+#
+# 手动安装：
+#   python -m venv .venv
+#   .venv\Scripts\activate
+#   pip install -r requirements.txt
+#   pip install "fastmcp>=4.2,<5"          # 或用工作区本地源码：
+#                                          # pip install ".\fastmcp-main\fastmcp_slim[server]"
+#   pip install -e . --no-deps
+#
+# 为什么 fastmcp 不在本文件里：
+#   本项目允许直接使用工作区自带的 FastMCP 源码 fastmcp-main。该目录没有 .git，
+#   hatch-vcs 会把版本号回落到 0.0.0，无法满足 "fastmcp>=4.2" 的约束，
+#   会让 pip 再装一份 PyPI 版本并造成两套代码同时存在。
+#   因此把 fastmcp 拆出来单独安装：优先本地源码，失败再回退 PyPI。
+#
+# protobuf 说明：
+#   clouddrive2-client 0.3.0 的 clouddrive_pb2.py 由 protoc 6.31.1 生成，
+#   导入时执行 ValidateProtobufRuntimeVersion(6, 31, 1)。
+#   实测环境（Python 3.14.4）protobuf 7.36.2 可以通过校验；
+#   若其它环境报运行时版本错误，请收紧为 protobuf>=6.31.1,<7。
+# ============================================================
+
+clouddrive2-client==0.3.0
+grpcio>=1.85,<2
+protobuf>=6.31.1,<8
+
+pydantic>=2.12,<3
+PyYAML>=6.0,<7
+requests>=2.32,<3
+
+# 开发/测试依赖（生产运行可省略）
+pytest>=8,<10
+pytest-cov>=5
