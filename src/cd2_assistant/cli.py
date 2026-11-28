@@ -141,8 +141,10 @@ def _cmd_archive(args: argparse.Namespace) -> int:
 
         print("-" * 78)
         print(f"移动结果：已核实 {report.verified} · 失败 {report.failed}")
-        for item in report.failures:
+        for item in report.failures[:20]:
             print(f"  失败：{item.name}（{item.note}）")
+        if len(report.failures) > 20:
+            print(f"  … 其余 {len(report.failures) - 20} 个失败项见执行记录")
         print(f"执行记录：{done_path}")
         remaining = archive.summarize(
             adapter,
@@ -404,8 +406,10 @@ def _print_archive_table(moves: Sequence[MediaMove]) -> None:
         items = grouped[month]
         size = sum(int(item.size or 0) for item in items)
         movable = sum(1 for item in items if item.status is TaskStatus.PLANNED)
+        # 目标目录以计划里记录的 dest_dir 为准（--root 可能不是 /）
+        dest_dir = items[0].dest_dir or f"/{month}"
         print(
-            f"{month} → /{month}（可移动 {movable}，重名 {len(items) - movable}，"
+            f"{month} → {dest_dir}（可移动 {movable}，重名 {len(items) - movable}，"
             f"共 {format_size(size)}）"
         )
         for item in sorted(items, key=lambda row: row.name)[:PREVIEW_ROWS]:
@@ -562,6 +566,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_archive.add_argument("--batch-delay", type=float, default=0.0, help="批间隔秒数（默认 0）")
     p_archive.add_argument("--max-retries", type=int, default=2, help="校验失败后的重试次数")
     p_archive.add_argument("--retry-delay", type=float, default=3.0, help="重试间隔秒数")
+    p_archive.add_argument(
+        "--fallback-mtime",
+        action="store_true",
+        help="文件名解析不出日期时，用文件修改时间归月（默认关闭）",
+    )
+    p_archive.add_argument(
+        "--require-idle",
+        type=float,
+        default=0.0,
+        help="开始前等待目录连续 N 秒不再变化，避免边同步边搬文件（默认 0=不等待）",
+    )
     p_archive.set_defaults(handler=_cmd_archive)
 
     p_dup = sub.add_parser("duplicate", parents=[common], help="生成重复文件比对清单（只读）")
@@ -583,6 +598,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_cleanup.set_defaults(handler=_cmd_cleanup)
 
     p_verify = sub.add_parser("verify", parents=[common], help="只读复核归档与重复状态")
+    p_verify.add_argument(
+        "--fallback-mtime",
+        action="store_true",
+        help="复核口径与 archive --fallback-mtime 保持一致",
+    )
     p_verify.set_defaults(handler=_cmd_verify)
 
     p_service = sub.add_parser("service", parents=[common], help="服务级操作（重启以清空索引缓存）")

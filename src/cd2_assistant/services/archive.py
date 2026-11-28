@@ -408,12 +408,28 @@ def execute_plan(
 ) -> ExecutionReport:
     """按计划执行移动，必要时逐条校验并重试。"""
     report = ExecutionReport()
-    items = plan.pending
-    if not items:
+    all_items = plan.pending
+    if not all_items:
         return report
 
-    months = sorted({item.month for item in items})
-    report.created_dirs = ensure_month_dirs(adapter, plan.root, months, progress=progress)
+    months = sorted({item.month for item in all_items})
+    report.created_dirs, failed_months = ensure_month_dirs(
+        adapter, plan.root, months, progress=progress
+    )
+
+    # 目标月份目录建不出来的，先标记失败并跳过，不拖累其它月份
+    items = all_items
+    if failed_months:
+        blocked = [item for item in all_items if item.month in failed_months]
+        for item in blocked:
+            item.status = TaskStatus.FAILED
+            item.note = f"目标月份目录 /{item.month} 创建失败，未移动（可稍后重跑）"
+        items = [item for item in all_items if item.month not in failed_months]
+        _emit(
+            progress,
+            f"  跳过 {len(blocked)} 个文件：{len(failed_months)} 个月份目录创建失败"
+            f"（{'、'.join(sorted(failed_months))}）",
+        )
 
     grouped: dict[str, list[MediaMove]] = {}
     for item in items:
@@ -453,7 +469,7 @@ def execute_plan(
                 item.status = TaskStatus.VERIFIED
                 item.note = "未开启校验，按 API 返回视为成功"
 
-    for item in items:
+    for item in all_items:
         if item.status is TaskStatus.VERIFIED:
             report.verified += 1
             item.done_at = item.done_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -474,18 +490,45 @@ def ensure_month_dirs(
     months: Iterable[str],
     *,
     progress: Progress | None = None,
-) -> list[str]:
-    """创建缺失的月份目录，返回实际新建的目录名。"""
+    attempts: int = 2,
+) -> tuple[list[str], dict[str, str]]:
+    """创建缺失的月份目录。
+
+    云盘侧的 ``CreateFolder`` 会整段时间失败（实测：后台同步满载时返回
+    ``INTERNAL``，且与目录名无关）。这时若直接抛错，整批 700+ 文件一个都动不了；
+    更合理的做法是把"建不出来的月份"交回调用方，其余月份照常执行，失败的等
+    同步结束后重跑即可。
+
+    :param attempts: 单个目录的尝试次数（默认 2，用来吃掉偶发抖动）
+    :return: ``(实际新建的目录名, {月份: 失败原因})``
+    """
     created: list[str] = []
+    failed: dict[str, str] = {}
     for month in sorted({month for month in months if month}):
         dest = join_cd2_path(root, month)
         if adapter.get_entry(dest) is not None:
             continue
-        adapter.create_folder(root, month)
-        created.append(month)
-        _emit(progress, f"  已创建目录 {dest}")
-        LOGGER.info("已创建月份目录 %s", dest)
-    return created
+        last_error = ""
+        for attempt in range(1, max(1, attempts) + 1):
+            try:
+                adapter.create_folder(root, month)
+            except CD2AssistantError as exc:
+                last_error = exc.message
+                LOGGER.warning(
+                    "创建月份目录失败 %s（第 %d/%d 次）：%s", dest, attempt, attempts, exc.message
+                )
+                if attempt < attempts:
+                    time.sleep(1.5)
+                continue
+            created.append(month)
+            _emit(progress, f"  已创建目录 {dest}")
+            LOGGER.info("已创建月份目录 %s", dest)
+            last_error = ""
+            break
+        if last_error:
+            failed[month] = last_error
+            _emit(progress, f"  无法创建目录 {dest}：{last_error}")
+    return created, failed
 
 
 def _move_chunk(adapter: CD2Adapter, chunk: Sequence[MediaMove], dest_dir: str) -> None:

@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from cd2_assistant.adapters.cd2_adapter import FileEntry
+from cd2_assistant.core.exceptions import CD2OperationError
 from cd2_assistant.services import archive
 from cd2_assistant.services.models import TaskStatus
 from cd2_assistant.utils.path_utils import basename_cd2_path
@@ -334,6 +335,63 @@ def test_wait_until_quiet_times_out_when_directory_keeps_changing(adapter: Any) 
     )
 
     assert ready is False
+
+
+def test_ensure_month_dirs_reports_failed_months(
+    adapter: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CreateFolder 整段失败时，把失败的月份交回调用方而不是抛错。"""
+
+    def boom(_parent: str, _name: str) -> Any:
+        raise CD2OperationError("在 /Camera 下创建文件夹失败：CloudDrive2 返回错误。")
+
+    monkeypatch.setattr(adapter, "create_folder", boom)
+    monkeypatch.setattr(archive.time, "sleep", lambda _s: None)
+
+    created, failed = archive.ensure_month_dirs(
+        adapter, "/Camera", ["2024-01", "2024-02"], attempts=2
+    )
+
+    assert created == []
+    assert set(failed) == {"2024-01", "2024-02"}
+
+
+def test_ensure_month_dirs_skips_existing_dirs(adapter: Any, fake_client: Any) -> None:
+    fake_client.files["/Camera"] = _node("/Camera", is_dir=True)
+    fake_client.files["/Camera/2024-01"] = _node("/Camera/2024-01", is_dir=True)
+
+    created, failed = archive.ensure_month_dirs(adapter, "/Camera", ["2024-01"])
+
+    assert created == []
+    assert failed == {}
+
+
+def test_execute_plan_moves_other_months_when_one_dir_fails(
+    adapter: Any, fake_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2019-12 建不出来时，2020-01 的文件仍要照常移动，失败项单独记账。"""
+    _seed_root(fake_client)
+    plan = archive.scan_plan(adapter, "/")
+    real_create = adapter.create_folder
+
+    def flaky_create(parent: str, name: str) -> Any:
+        if name == "2019-12":
+            raise CD2OperationError("在 / 下创建文件夹 2019-12失败：CloudDrive2 返回错误。")
+        return real_create(parent, name)
+
+    monkeypatch.setattr(adapter, "create_folder", flaky_create)
+    monkeypatch.setattr(archive.time, "sleep", lambda _s: None)
+
+    report = archive.execute_plan(adapter, plan, batch_size=10, retry_delay=0)
+
+    assert report.verified == 1
+    assert report.failed == 1
+    assert report.failures[0].month == "2019-12"
+    assert "创建失败" in report.failures[0].note
+    # 成功的一个已归位，失败的一个仍在原地
+    assert "/2020-01/IMG20200102030405.jpg" in fake_client.files
+    assert "/VID20191231235959.mp4" in fake_client.files
+    assert "/2019-12/VID20191231235959.mp4" not in fake_client.files
 
 
 def test_wait_until_quiet_disabled_when_seconds_is_zero(adapter: Any) -> None:

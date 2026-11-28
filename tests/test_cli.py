@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from cd2_assistant import cli
 from cd2_assistant.cli import build_parser
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,49 @@ def test_service_restart_parser() -> None:
     assert args.action == "restart"
     assert args.yes is True
     assert args.timeout == 30
+
+
+def test_archive_fallback_and_idle_defaults() -> None:
+    args = build_parser().parse_args(["archive"])
+
+    assert args.fallback_mtime is False
+    assert args.require_idle == 0.0
+
+
+def test_archive_fallback_and_idle_flags() -> None:
+    args = build_parser().parse_args(["archive", "--fallback-mtime", "--require-idle", "60"])
+
+    assert args.fallback_mtime is True
+    assert args.require_idle == 60.0
+
+
+def test_verify_accepts_fallback_mtime() -> None:
+    assert build_parser().parse_args(["verify", "--fallback-mtime"]).fallback_mtime is True
+
+
+def test_archive_aborts_when_directory_is_not_quiet(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from contextlib import contextmanager
+
+    scanned = {"value": False}
+
+    @contextmanager
+    def fake_session(_args: Any):
+        yield object(), Path("reports")
+
+    monkeypatch.setattr(cli, "_session", fake_session)
+    monkeypatch.setattr(cli.archive, "wait_until_quiet", lambda *_a, **_k: False)
+    monkeypatch.setattr(
+        cli.archive, "scan_plan", lambda *_a, **_k: scanned.__setitem__("value", True)
+    )
+
+    exit_code = cli.main(["archive", "--root", "/Camera", "--require-idle", "60"])
+    out = capsys.readouterr().out
+
+    assert exit_code == 1
+    assert scanned["value"] is False  # 闸门未通过时连扫描都不做
+    assert "仍在同步中" in out
 
 
 def _load_script(name: str) -> ModuleType:

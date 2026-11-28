@@ -1,6 +1,6 @@
 # CloudDrive2 MCP Tool
 
-> 用自然语言管理你的 CloudDrive2 网盘 —— 一个面向 Windows 本地用户的 MCP 服务。
+> 用自然语言管理你的 CloudDrive2 上挂载的网盘 —— 一个面向 Windows 本地用户的 MCP 服务。
 
 在 CodeBuddy、Cursor 等支持 MCP 的 AI 客户端里，你可以直接说：
 
